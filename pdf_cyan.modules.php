@@ -715,7 +715,10 @@ class pdf_cyan extends ModelePDFPropales
 						// Quantity and unit are shown together in the same column (ex: "100 m²")
 						if (getDolGlobalInt('PRODUCT_USE_UNITS')) {
 							$unit = pdf_getlineunit($object, $i, $outputlangs, $hidedetails);
-							if (!empty($unit) && $qty !== '') {
+							if ((float) $object->lines[$i]->qty == 0) {
+								// Quantity 0: show only the unit instead of an empty cell (ex: "m²")
+								$qty = (string) $unit;
+							} elseif (!empty($unit) && $qty !== '') {
 								$qty .= ' '.$unit;
 							}
 						}
