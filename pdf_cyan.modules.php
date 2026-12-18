@@ -1957,21 +1957,73 @@ class pdf_cyan extends ModelePDFPropales
 			$conf->global->MAIN_DISABLE_TRUNC = $oldtrunc;
 		}
 
+		// Values picked from a list (ex: contacts "API 22/29/35 name@domain.fr"):
+		// keep only the email address when there is one, without the job / position
+		$isList = in_array($this->getExtrafieldType($object, $extrafieldKey), array('sellist', 'chkbxlst'));
+
 		// Convert HTML bullet list into a single comma separated line
 		if (is_string($content) && stripos($content, '<li') !== false) {
 			$items = array();
 			if (preg_match_all('/<li[^>]*>(.*?)<\/li>/is', $content, $matches)) {
 				foreach ($matches[1] as $item) {
 					$item = trim(preg_replace('/\s+/', ' ', strip_tags($item)));
+					if ($isList) {
+						$item = $this->keepEmailOnly($item);
+					}
 					if ($item !== '') {
 						$items[] = $item;
 					}
 				}
 			}
 			$content = implode(', ', $items);
+		} elseif ($isList && is_string($content)) {
+			$plain = trim(preg_replace('/\s+/', ' ', strip_tags($content)));
+			$email = $this->keepEmailOnly($plain);
+			if ($email !== $plain) {
+				$content = $email;
+			}
 		}
 
 		return $content;
+	}
+
+	/**
+	 * Return only the email address contained in a text, or the text unchanged if it has none.
+	 *
+	 * @param	string	$text	Text (ex: "API 22/29/35 name@domain.fr")
+	 * @return	string			Email (ex: "name@domain.fr")
+	 */
+	protected function keepEmailOnly($text)
+	{
+		if (preg_match('/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i', $text, $m)) {
+			return $m[0];
+		}
+		return $text;
+	}
+
+	/**
+	 * Get the type of an extrafield (sellist, chkbxlst, varchar...) of an object.
+	 *
+	 * @param	CommonObject	$object			Object (proposal or line)
+	 * @param	string			$extrafieldKey	Extrafield key
+	 * @return	string							Type, or '' if unknown
+	 */
+	protected function getExtrafieldType($object, $extrafieldKey)
+	{
+		static $cache = array();
+
+		if (empty($object->table_element)) {
+			return '';
+		}
+		$table = $object->table_element;
+		if (!isset($cache[$table])) {
+			require_once DOL_DOCUMENT_ROOT.'/core/class/extrafields.class.php';
+			$extrafields = new ExtraFields($this->db);
+			$extrafields->fetch_name_optionals_label($table);
+			$cache[$table] = isset($extrafields->attributes[$table]['type']) ? $extrafields->attributes[$table]['type'] : array();
+		}
+
+		return isset($cache[$table][$extrafieldKey]) ? $cache[$table][$extrafieldKey] : '';
 	}
 
 	/**
