@@ -1200,8 +1200,10 @@ class pdf_cyan extends ModelePDFPropales
 				}
 			}
 
+			// Bank account (RIB / IBAN) is never shown on this model
+			$showBankAccount = false;
 			// If payment mode not forced or forced to VIR, show payment with BAN
-			if (empty($object->mode_reglement_code) || $object->mode_reglement_code == 'VIR') {
+			if ($showBankAccount && (empty($object->mode_reglement_code) || $object->mode_reglement_code == 'VIR')) {
 				if ($object->fk_account > 0 || $object->fk_bank > 0 || getDolGlobalInt('FACTURE_RIB_NUMBER')) {
 					$bankid = ($object->fk_account <= 0 ? $conf->global->FACTURE_RIB_NUMBER : $object->fk_account);
 					if ($object->fk_bank > 0) {
