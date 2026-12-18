@@ -338,9 +338,20 @@ class pdf_cyan extends ModelePDFPropales
 				}
 				$pagenb++;
 
-				$heightforinfotot = 40; // Height reserved to output the info and total part
+				// Height reserved to output the info and total part: measured on a draft (then cancelled)
+				// so that the last page only keeps the space really needed (max 40 mm as before)
+				$heightforinfotot = 40;
+				$pdf->startTransaction();
+				$measuretop = $this->marge_haute + 50;
+				$posyinfo = $this->drawInfoTable($pdf, $object, $measuretop, $outputlangs);
+				$posytotal = $this->drawTotalTable($pdf, $object, 0, $measuretop, $outputlangs);
+				$measuredpage = $pdf->getPage();
+				$pdf->rollbackTransaction(true);
+				if ($measuredpage == $pagenb && max($posyinfo, $posytotal) > $measuretop) {
+					$heightforinfotot = min(40, max($posyinfo, $posytotal) - $measuretop + 3);
+				}
 				$heightforsignature = !getDolGlobalString('PROPAL_DISABLE_SIGNATURE') ? (pdfGetHeightForHtmlContent($pdf, $outputlangs->transnoentities("ProposalCustomerSignature")) + 10) : 0;
-				$heightforfreetext = (isset($conf->global->MAIN_PDF_FREETEXT_HEIGHT) ? $conf->global->MAIN_PDF_FREETEXT_HEIGHT : 5); // Height reserved to output the free text on last page
+				$heightforfreetext = (isset($conf->global->MAIN_PDF_FREETEXT_HEIGHT) ? $conf->global->MAIN_PDF_FREETEXT_HEIGHT : (getDolGlobalString('PROPOSAL_FREE_TEXT') ? 5 : 0)); // Height reserved to output the free text on last page (none if there is no free text)
 				$heightforfooter = $this->marge_basse + (!getDolGlobalString('MAIN_GENERATE_DOCUMENTS_SHOW_FOOT_DETAILS') ? 12 : 22); // Height reserved to output the footer (value include bottom margin)
 				//print $heightforinfotot + $heightforsignature + $heightforfreetext + $heightforfooter;exit;
 
