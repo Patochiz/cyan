@@ -1155,7 +1155,7 @@ class pdf_cyan extends ModelePDFPropales
 			}
 			$pdf->MultiCell(67, 4, $lib_condition_paiement, 0, 'L');
 
-			$posy = $pdf->GetY() + 3;
+			$posy = $pdf->GetY() + 1;
 		}
 
 		if (!getDolGlobalString('PROPOSAL_PDF_HIDE_PAYMENTMODE')) {
@@ -1164,13 +1164,13 @@ class pdf_cyan extends ModelePDFPropales
 				$pdf->SetFont('', 'B', $default_font_size - $diffsizetitle);
 				$pdf->SetXY($this->marge_gauche, $posy);
 				$titre = $outputlangs->transnoentities("PaymentMode").':';
-				$pdf->MultiCell(80, 5, $titre, 0, 'L');
+				$pdf->MultiCell(80, 4, $titre, 0, 'L');
 				$pdf->SetFont('', '', $default_font_size - $diffsizetitle);
 				$pdf->SetXY($posxval, $posy);
 				$lib_mode_reg = $outputlangs->transnoentities("PaymentType".$object->mode_reglement_code) != 'PaymentType'.$object->mode_reglement_code ? $outputlangs->transnoentities("PaymentType".$object->mode_reglement_code) : $outputlangs->convToOutputCharset($object->mode_reglement);
-				$pdf->MultiCell(80, 5, $lib_mode_reg, 0, 'L');
+				$pdf->MultiCell(80, 4, $lib_mode_reg, 0, 'L');
 
-				$posy = $pdf->GetY() + 2;
+				$posy = $pdf->GetY() + 1;
 			}
 
 			// Show payment mode CHQ
