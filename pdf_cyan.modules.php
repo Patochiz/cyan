@@ -1148,10 +1148,8 @@ class pdf_cyan extends ModelePDFPropales
 		}
 
 		if (!getDolGlobalString('PROPOSAL_PDF_HIDE_PAYMENTMODE')) {
-			// Show payment mode
-			if ($object->mode_reglement_code
-			&& $object->mode_reglement_code != 'CHQ'
-			&& $object->mode_reglement_code != 'VIR') {
+			// Show payment mode (for every mode, including transfer: the RIB itself is not shown)
+			if ($object->mode_reglement_code) {
 				$pdf->SetFont('', 'B', $default_font_size - $diffsizetitle);
 				$pdf->SetXY($this->marge_gauche, $posy);
 				$titre = $outputlangs->transnoentities("PaymentMode").':';
