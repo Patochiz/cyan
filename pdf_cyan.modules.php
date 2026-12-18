@@ -338,9 +338,20 @@ class pdf_cyan extends ModelePDFPropales
 				}
 				$pagenb++;
 
-				$heightforinfotot = 40; // Height reserved to output the info and total part
+				// Height reserved to output the info and total part: measured on a draft (then cancelled)
+				// so that the last page only keeps the space really needed (max 40 mm as before)
+				$heightforinfotot = 40;
+				$pdf->startTransaction();
+				$measuretop = $this->marge_haute + 50;
+				$posyinfo = $this->drawInfoTable($pdf, $object, $measuretop, $outputlangs);
+				$posytotal = $this->drawTotalTable($pdf, $object, 0, $measuretop, $outputlangs);
+				$measuredpage = $pdf->getPage();
+				$pdf->rollbackTransaction(true);
+				if ($measuredpage == $pagenb && max($posyinfo, $posytotal) > $measuretop) {
+					$heightforinfotot = min(40, max($posyinfo, $posytotal) - $measuretop + 3);
+				}
 				$heightforsignature = !getDolGlobalString('PROPAL_DISABLE_SIGNATURE') ? (pdfGetHeightForHtmlContent($pdf, $outputlangs->transnoentities("ProposalCustomerSignature")) + 10) : 0;
-				$heightforfreetext = (isset($conf->global->MAIN_PDF_FREETEXT_HEIGHT) ? $conf->global->MAIN_PDF_FREETEXT_HEIGHT : 5); // Height reserved to output the free text on last page
+				$heightforfreetext = (isset($conf->global->MAIN_PDF_FREETEXT_HEIGHT) ? $conf->global->MAIN_PDF_FREETEXT_HEIGHT : (getDolGlobalString('PROPOSAL_FREE_TEXT') ? 5 : 0)); // Height reserved to output the free text on last page (none if there is no free text)
 				$heightforfooter = $this->marge_basse + (!getDolGlobalString('MAIN_GENERATE_DOCUMENTS_SHOW_FOOT_DETAILS') ? 12 : 22); // Height reserved to output the footer (value include bottom margin)
 				//print $heightforinfotot + $heightforsignature + $heightforfreetext + $heightforfooter;exit;
 
@@ -1144,24 +1155,22 @@ class pdf_cyan extends ModelePDFPropales
 			}
 			$pdf->MultiCell(67, 4, $lib_condition_paiement, 0, 'L');
 
-			$posy = $pdf->GetY() + 3;
+			$posy = $pdf->GetY() + 1;
 		}
 
 		if (!getDolGlobalString('PROPOSAL_PDF_HIDE_PAYMENTMODE')) {
-			// Show payment mode
-			if ($object->mode_reglement_code
-			&& $object->mode_reglement_code != 'CHQ'
-			&& $object->mode_reglement_code != 'VIR') {
+			// Show payment mode (for every mode, including transfer: the RIB itself is not shown)
+			if ($object->mode_reglement_code) {
 				$pdf->SetFont('', 'B', $default_font_size - $diffsizetitle);
 				$pdf->SetXY($this->marge_gauche, $posy);
 				$titre = $outputlangs->transnoentities("PaymentMode").':';
-				$pdf->MultiCell(80, 5, $titre, 0, 'L');
+				$pdf->MultiCell(80, 4, $titre, 0, 'L');
 				$pdf->SetFont('', '', $default_font_size - $diffsizetitle);
 				$pdf->SetXY($posxval, $posy);
 				$lib_mode_reg = $outputlangs->transnoentities("PaymentType".$object->mode_reglement_code) != 'PaymentType'.$object->mode_reglement_code ? $outputlangs->transnoentities("PaymentType".$object->mode_reglement_code) : $outputlangs->convToOutputCharset($object->mode_reglement);
-				$pdf->MultiCell(80, 5, $lib_mode_reg, 0, 'L');
+				$pdf->MultiCell(80, 4, $lib_mode_reg, 0, 'L');
 
-				$posy = $pdf->GetY() + 2;
+				$posy = $pdf->GetY() + 1;
 			}
 
 			// Show payment mode CHQ
@@ -1200,8 +1209,10 @@ class pdf_cyan extends ModelePDFPropales
 				}
 			}
 
+			// Bank account (RIB / IBAN) is never shown on this model
+			$showBankAccount = false;
 			// If payment mode not forced or forced to VIR, show payment with BAN
-			if (empty($object->mode_reglement_code) || $object->mode_reglement_code == 'VIR') {
+			if ($showBankAccount && (empty($object->mode_reglement_code) || $object->mode_reglement_code == 'VIR')) {
 				if ($object->fk_account > 0 || $object->fk_bank > 0 || getDolGlobalInt('FACTURE_RIB_NUMBER')) {
 					$bankid = ($object->fk_account <= 0 ? $conf->global->FACTURE_RIB_NUMBER : $object->fk_account);
 					if ($object->fk_bank > 0) {
@@ -1263,14 +1274,17 @@ class pdf_cyan extends ModelePDFPropales
 		$useborder = 0;
 		$index = 0;
 
-		// Total HT
-		$pdf->SetFillColor(255, 255, 255);
+		// Total HT (bold on a grey background, like the Eratosthene model)
+		$pdf->SetFont('', 'B', $default_font_size - 1);
+		$pdf->SetTextColor(0, 0, 0);
+		$pdf->SetFillColor(224, 224, 224);
 		$pdf->SetXY($col1x, $tab2_top);
 		$pdf->MultiCell($col2x - $col1x, $tab2_hl, $outputlangs->transnoentities("TotalHT").(is_object($outputlangsbis) ? ' / '.$outputlangsbis->transnoentities("TotalHT") : ''), 0, 'L', 1);
 
 		$total_ht = ((isModEnabled("multicurrency") && isset($object->multicurrency_tx) && $object->multicurrency_tx != 1) ? $object->multicurrency_total_ht : $object->total_ht);
 		$pdf->SetXY($col2x, $tab2_top);
 		$pdf->MultiCell($largcol2, $tab2_hl, price($total_ht + (!empty($object->remise) ? $object->remise : 0), 0, $outputlangs), 0, 'R', 1);
+		$pdf->SetFont('', '', $default_font_size - 1);
 
 		// Show VAT by rates and total
 		$pdf->SetFillColor(248, 248, 248);
@@ -1278,7 +1292,9 @@ class pdf_cyan extends ModelePDFPropales
 		$total_ttc = (isModEnabled("multicurrency") && $object->multicurrency_tx != 1) ? $object->multicurrency_total_ttc : $object->total_ttc;
 
 		$this->atleastoneratenotnull = 0;
-		if (!getDolGlobalString('MAIN_GENERATE_DOCUMENTS_WITHOUT_VAT')) {
+		// Only the Total HT is shown at the bottom of the table: VAT and Total TTC are hidden
+		$showVatAndTotalTTC = false;
+		if ($showVatAndTotalTTC && !getDolGlobalString('MAIN_GENERATE_DOCUMENTS_WITHOUT_VAT')) {
 			$tvaisnull = ((!empty($this->tva) && count($this->tva) == 1 && isset($this->tva['0.000']) && is_float($this->tva['0.000'])) ? true : false);
 			if (getDolGlobalString('MAIN_GENERATE_DOCUMENTS_WITHOUT_VAT_IFNULL') && $tvaisnull) {
 				// Nothing to do
@@ -1780,7 +1796,10 @@ class pdf_cyan extends ModelePDFPropales
 				$carac_emetteur .= "\n";
 			}
 
-			$carac_emetteur .= pdf_build_address($outputlangs, $this->emetteur, $object->thirdparty, '', 0, 'source', $object);
+			// Sender address without the "Web" field
+			$emetteurnoweb = clone $this->emetteur;
+			$emetteurnoweb->url = '';
+			$carac_emetteur .= pdf_build_address($outputlangs, $emetteurnoweb, $object->thirdparty, '', 0, 'source', $object);
 
 			// Show sender
 			$posy = getDolGlobalString('MAIN_PDF_USE_ISO_LOCATION') ? 40 : 42;
@@ -1957,21 +1976,73 @@ class pdf_cyan extends ModelePDFPropales
 			$conf->global->MAIN_DISABLE_TRUNC = $oldtrunc;
 		}
 
+		// Values picked from a list (ex: contacts "API 22/29/35 name@domain.fr"):
+		// keep only the email address when there is one, without the job / position
+		$isList = in_array($this->getExtrafieldType($object, $extrafieldKey), array('sellist', 'chkbxlst'));
+
 		// Convert HTML bullet list into a single comma separated line
 		if (is_string($content) && stripos($content, '<li') !== false) {
 			$items = array();
 			if (preg_match_all('/<li[^>]*>(.*?)<\/li>/is', $content, $matches)) {
 				foreach ($matches[1] as $item) {
 					$item = trim(preg_replace('/\s+/', ' ', strip_tags($item)));
+					if ($isList) {
+						$item = $this->keepEmailOnly($item);
+					}
 					if ($item !== '') {
 						$items[] = $item;
 					}
 				}
 			}
 			$content = implode(', ', $items);
+		} elseif ($isList && is_string($content)) {
+			$plain = trim(preg_replace('/\s+/', ' ', strip_tags($content)));
+			$email = $this->keepEmailOnly($plain);
+			if ($email !== $plain) {
+				$content = $email;
+			}
 		}
 
 		return $content;
+	}
+
+	/**
+	 * Return only the email address contained in a text, or the text unchanged if it has none.
+	 *
+	 * @param	string	$text	Text (ex: "API 22/29/35 name@domain.fr")
+	 * @return	string			Email (ex: "name@domain.fr")
+	 */
+	protected function keepEmailOnly($text)
+	{
+		if (preg_match('/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i', $text, $m)) {
+			return $m[0];
+		}
+		return $text;
+	}
+
+	/**
+	 * Get the type of an extrafield (sellist, chkbxlst, varchar...) of an object.
+	 *
+	 * @param	CommonObject	$object			Object (proposal or line)
+	 * @param	string			$extrafieldKey	Extrafield key
+	 * @return	string							Type, or '' if unknown
+	 */
+	protected function getExtrafieldType($object, $extrafieldKey)
+	{
+		static $cache = array();
+
+		if (empty($object->table_element)) {
+			return '';
+		}
+		$table = $object->table_element;
+		if (!isset($cache[$table])) {
+			require_once DOL_DOCUMENT_ROOT.'/core/class/extrafields.class.php';
+			$extrafields = new ExtraFields($this->db);
+			$extrafields->fetch_name_optionals_label($table);
+			$cache[$table] = isset($extrafields->attributes[$table]['type']) ? $extrafields->attributes[$table]['type'] : array();
+		}
+
+		return isset($cache[$table][$extrafieldKey]) ? $cache[$table][$extrafieldKey] : '';
 	}
 
 	/**
