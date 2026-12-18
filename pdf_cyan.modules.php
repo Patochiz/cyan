@@ -1796,7 +1796,10 @@ class pdf_cyan extends ModelePDFPropales
 				$carac_emetteur .= "\n";
 			}
 
-			$carac_emetteur .= pdf_build_address($outputlangs, $this->emetteur, $object->thirdparty, '', 0, 'source', $object);
+			// Sender address without the "Web" field
+			$emetteurnoweb = clone $this->emetteur;
+			$emetteurnoweb->url = '';
+			$carac_emetteur .= pdf_build_address($outputlangs, $emetteurnoweb, $object->thirdparty, '', 0, 'source', $object);
 
 			// Show sender
 			$posy = getDolGlobalString('MAIN_PDF_USE_ISO_LOCATION') ? 40 : 42;
